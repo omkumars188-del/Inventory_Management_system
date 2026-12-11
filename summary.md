@@ -2,7 +2,7 @@
 
 **Language:** Python 3
 
-**Concepts:** Lists, Dictionaries, Functions, Loops, Conditions, Input Validation, Exception Handling
+**Concepts:** Lists, Dictionaries, Functions, Loops, Conditions, Input Validation, Exception Handling, Modules, External Library (`reportlab`), PDF File Output
 
 **Code file:** `inventory.py`
 
@@ -10,7 +10,7 @@
 
 ## 1. Project Overview
 
-This project is a console-based inventory management system. It keeps a list of items in memory, and each item has an ID, a name, a quantity and a price. A menu lets the user add, view, update, delete and search items, see the total stock value, and see a low-stock report. IDs are made automatically (`I101`, `I102`, ...). An item is called low stock when its quantity is below 5. The menu keeps running until the user chooses `0. Exit`.
+This project is a console-based inventory management system. It keeps a list of items in memory, and each item has an ID, a name, a quantity and a price. A menu lets the user add, view, update, delete and search items, see the total stock value, see a low-stock report, and **save a stock report as a PDF file**. IDs are made automatically (`I101`, `I102`, ...). An item is called low stock when its quantity is below 5. The menu keeps running until the user chooses `0. Exit`.
 
 ## 2. What I Have Done
 
@@ -19,12 +19,21 @@ This project is a console-based inventory management system. It keeps a list of 
 - Made a function `find_item()` that uses a **`for` loop** to find an item by its ID, and returns `None` if it is not found.
 - Made two functions, `parse_quantity()` and `parse_price()`. They use `try/except` to accept only a non-negative whole number for quantity and a non-negative number for price.
 - Made a function `print_table()` that shows items in a neat table using f-string alignment.
-- Made a separate function for each menu option: `add_item()`, `view_items()`, `update_item()`, `delete_item()`, `total_stock_value()`, `low_stock_report()` and `search_item()`.
+- Made a separate function for each menu option: `add_item()`, `view_items()`, `update_item()`, `delete_item()`, `total_stock_value()`, `low_stock_report()`, `search_item()` and `save_stock_pdf()`.
 - Checked that the name is not empty when adding an item.
 - Showed a low stock alert when an added item has a quantity below `LOW_STOCK_LIMIT` (5).
 - In the update option, let the user press Enter to keep the old quantity or price.
 - Made the search work on both ID and name. It is not case sensitive and also finds part of a word, using a list comprehension.
-- Used `sum()` with a generator expression to calculate the total stock value (quantity × price for all items).
+- Made a function `calculate_total()` that uses `sum()` with a generator expression to calculate the total stock value (quantity × price for all items). Both `total_stock_value()` and the PDF report use it, so they always show the same number.
+- Added **PDF export** (menu option 8) in the function `save_stock_pdf()`, using the `reportlab` library:
+  - It imports `reportlab` inside the function with `try/except ImportError`, so the rest of the program still works if the library is not installed.
+  - It builds the table data as a list of rows: a header row, one row for each item (ID, name, quantity, price and value = quantity × price), and a final **TOTAL STOCK VALUE** row.
+  - It uses `Table` and `TableStyle` to set column widths, colours, borders, striped rows, right-aligned numbers and a bold total row.
+  - It uses `Paragraph` for the title, the date and time, and the totals, and `Spacer` for blank space.
+  - It collects everything in a list called `story` and creates the file with `SimpleDocTemplate` and `doc.build(story)`.
+  - It saves the file with a timestamped name like `stock_report_20261211_163652.pdf`, so an old report is never overwritten.
+  - It shows a message and creates no file when the inventory is empty, and handles a save error (`OSError`) without crashing.
+- Added the menu line `8. Save stock report to PDF` and a matching `elif choice == "8":` in `main()`.
 - Used a **`while True` loop** with `if`, `elif` and `else` for the main menu, and `break` to exit.
 - Added a message for wrong menu choices: `Invalid option. Please try again.`
 - Used `if __name__ == "__main__":` so the program starts only when the file is run directly.
@@ -55,6 +64,18 @@ This project is a console-based inventory management system. It keeps a list of 
 
 
 
+### Test Case 5: Save stock report to PDF (new feature)
+
+**Input:** Add some items (for example `Pen`, quantity 50, price 10 and `Notebook`, quantity 3, price 40), then choose option `8`.
+
+**Expected output:** The program prints `Stock report saved as 'stock_report_<date>_<time>.pdf'.` The PDF has a table of all items with their values, and the last row shows `TOTAL STOCK VALUE` as `620.00`, which matches option 5.
+
+**Empty inventory:** Choosing option `8` with no items prints `No items in inventory. Nothing to save.` and no PDF is created.
+
+<!-- Add the screenshots of this test case here (terminal output and the opened PDF), in the same way as the test cases above. -->
+
+
+
 ## 4. Hardships Faced and How I Overcame Them
 
 | Hardship | How I Overcame It |
@@ -71,6 +92,15 @@ This project is a console-based inventory management system. It keeps a list of 
 | **Table columns were not lined up.** Long names and numbers made the output messy. | I used f-string widths like `:<20` and `:>10`, and `:g` for prices, so columns line up and `50.0` prints as `50`. |
 | **Search found nothing for small letters.** Searching `laptop` did not find `Laptop`. | I changed both the keyword and the item values to lower case before comparing. |
 | **Empty inventory caused confusing output.** View, report and total were shown with no items. | I added a check `if not items` and print `No items in inventory.` instead of an empty table. |
+| **Program failed with an `ImportError` about `string`.** I had my own file named `string.py` in the project folder, and Python loaded it instead of its built-in `string` module. | I read the error message, which said to rename the file. I renamed it and deleted the `__pycache__` folder. Now I do not name my files after standard-library modules. |
+| **PDF export needs a library that may not be installed.** The program would crash on a computer without `reportlab`. | I imported `reportlab` inside `save_stock_pdf()` with `try/except ImportError`, and the program prints `pip install reportlab` instead of crashing. |
+| **Item names with `&` or `<` could break the PDF text.** `Paragraph` reads its text like HTML. | I used `escape()` from `xml.sax.saxutils` on each name before putting it in the PDF. |
+| **Long item names ran out of their column.** | I put each name inside a `Paragraph`, so long names wrap onto a second line. |
+| **A long report went over more than one page.** The header was only on the first page. | I set `repeatRows=1` in `Table`, so the header repeats on every page. |
+| **Total was calculated in two places.** The menu and the PDF could show different numbers if one was changed. | I made one function, `calculate_total()`, and used it in both places. |
+| **A new report could overwrite an old one, or fail if the old PDF was open.** | I added the date and time to the file name using `datetime.now()`, so every report has its own file. |
+| **Saving could fail** (for example, a read-only folder). | I wrapped `doc.build(story)` in `try/except OSError` and print an error message instead of crashing. |
+| **A PDF with no items would be useless.** | I check `if not items` at the start of `save_stock_pdf()` and print a message without creating a file. |
 
 ## 5. What I Learned
 
@@ -82,14 +112,21 @@ This project is a console-based inventory management system. It keeps a list of 
 - How to format output neatly using f-strings.
 - How to use `global` variables, and when they are needed.
 - How to test a program against different cases and find the reason for a difference in output.
+- How to install and use an external library (`reportlab`) with `pip`, and how to handle the case when it is missing.
+- How ReportLab builds a PDF: the data is a list of rows, `Table` and `TableStyle` set the look, a `story` list holds everything in order, and `SimpleDocTemplate` builds the pages.
+- How table styles use `(column, row)` positions, and that negative numbers like `-1` count from the end, so `(0, -1)` to `(-1, -1)` is the last row.
+- How to make unique file names with `datetime`.
+- Why a file must not have the same name as a Python standard-library module.
+- Why repeated code (like the total calculation) should be moved into one function.
 
 ## 6. How to Run
 
 ```bash
+pip install reportlab
 python inventory.py
 ```
 
-No external libraries are needed. Items are kept only in memory, so they are lost when the program stops.
+`reportlab` is needed only for the PDF export (option 8). All other options work without it. PDF reports are saved in the folder where the program is run. Items are kept only in memory, so they are lost when the program stops.
 
 ## 7. Files in This Project
 
@@ -100,3 +137,5 @@ Inventory-Management-System/
 ├── README.md      # project description
 └── Summary.md     # this summary
 ```
+
+PDF reports (`stock_report_*.pdf`) are created in the same folder when option 8 is used.
